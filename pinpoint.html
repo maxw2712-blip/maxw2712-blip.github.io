@@ -840,6 +840,8 @@ legend{padding:0;margin-bottom:6px;font-weight:600;font-size:.95rem}
   <section class="overlay" id="settingsPanel" aria-labelledby="stTitle" hidden>
     <div class="card sheet">
       <h2 id="stTitle">Settings</h2>
+      <label class="stRow"><input type="checkbox" id="optSound"> <span><b>Sound</b><small>A soft chime for a right answer, a low thud for a miss.</small></span></label>
+      <label class="stRow" id="optVibrateRow"><input type="checkbox" id="optVibrate"> <span><b>Vibration</b><small>A short buzz on right and wrong answers (phones that support it).</small></span></label>
       <label class="stRow"><input type="checkbox" id="optAuto"> <span><b>Move to the next question automatically</b><small>After a miss or when time runs out, the answer stays up for a few seconds, then the next question starts. Correct answers already move on by themselves.</small></span></label>
       <fieldset id="optDelayBox">
         <legend>Pause before the next question</legend>
@@ -2310,14 +2312,14 @@ function triviaPick(i){
     btns[i].classList.add('good');
     btns.forEach(function(b){ b.disabled = true; });
     $('score').textContent = st.score; $('tFact').textContent = T.f;
-    toast('Correct, +'+pts, true);
+    toast('Correct, +'+pts, true); fx('good', pts);
     triviaNext();
   } else {
     st.tries++; setPips();
     btns[i].classList.add('bad'); btns[i].disabled = true;
     if(st.tries >= lvl.tries){ triviaReveal(false); return; }
     var left = lvl.tries - st.tries;
-    toast('Not quite. '+left+(left===1 ? ' try' : ' tries')+' left.');
+    toast('Not quite. '+left+(left===1 ? ' try' : ' tries')+' left.'); fx('miss');
     if(lvl.hints) $('hint').textContent = 'Hint: the answer starts with \u201c'+T.a.charAt(0)+'\u201d.';
   }
 }
@@ -2328,7 +2330,7 @@ function triviaReveal(timedOut){
   st.log.push({q:q, pts:0}); if(st.daily) dailyProgress(0);
   btns.forEach(function(b,i){ b.disabled = true; if(q.opts[i]===T.a) b.classList.add('good'); });
   $('tFact').textContent = T.f;
-  toast((timedOut ? 'Time\u2019s up. ' : '')+'The answer: '+T.a, false, true);
+  toast((timedOut ? 'Time\u2019s up. ' : '')+'The answer: '+T.a, false, true); fx('lose');
   triviaNext();
 }
 function showQuestion(){
@@ -2793,12 +2795,12 @@ function treatyPick(bt, o){
     bt.classList.add('good');
     $('secOpts').querySelectorAll('button').forEach(function(b){ b.disabled = true; });
     $('score').textContent = st.score; $('hint').textContent = it.fact;
-    toast('Correct, +'+pts, true);
+    toast('Correct, +'+pts, true); fx('good', pts);
     triviaNext();
   } else {
     st.tries++; setPips();
     bt.classList.add('bad'); bt.disabled = true;
-    shake($('secOpts'));
+    shake($('secOpts')); fx('miss');
     if(st.tries >= lvl.tries){ treatyReveal(false); return; }
     var left = lvl.tries - st.tries;
     toast('Not quite. '+left+(left===1 ? ' try' : ' tries')+' left.');
@@ -2811,7 +2813,7 @@ function treatyReveal(timedOut){
   st.log.push({q:q, pts:0});
   $('secOpts').querySelectorAll('button').forEach(function(b){ b.disabled = true; if(b.textContent===it.ansText) b.classList.add('good'); });
   $('hint').textContent = it.fact;
-  toast((timedOut ? 'Time\u2019s up. ' : '')+'It was the '+it.ansText+'.');
+  toast((timedOut ? 'Time\u2019s up. ' : '')+'It was the '+it.ansText+'.'); fx('lose');
   triviaNext();
 }
 
@@ -2897,7 +2899,7 @@ function dateReveal(timedOut){
   var m = $('dateMark'); m.style.left = (yearToPos(ans)*100)+'%'; m.hidden = false;
   $('dateYear').textContent = fmtYear(ans);
   $('dateRes').textContent = guess===null ? 'Time\u2019s up' : 'You said '+fmtYear(guess)+(err ? ', '+err+' year'+(err===1 ? '' : 's')+' off' : ', spot on');
-  toast(modeLabel(q.period)+(pts ? ': +'+pts : ''), pts>0);
+  toast(modeLabel(q.period)+(pts ? ': +'+pts : ''), pts>0); fx(pts ? 'good' : 'lose', pts);
   // show what the map was: flags and names
   autoLabelAll();
   $('act').textContent = st.i+1>=st.qs.length ? 'See results' : 'Next';
@@ -3482,6 +3484,7 @@ function correct(){
   $('act').disabled = true;
   var qi = pack.items[q.name];
   toast('Correct, +'+pts+(qi.hist ? '. That was the flag of '+qi.disp+'.' : ''), true);
+  fx('good', pts);
   if(qi.fact) $('hint').textContent = qi.fact;
   // motion: zoom to the country and give it a gold pulse (the next question restores the view)
   var zoomed = false;
@@ -3493,7 +3496,9 @@ function correct(){
     hitSel.classed('goldPulse', false); void (hitSel.node() && hitSel.node().getBBox);
     hitSel.classed('goldPulse', true);
   }
-  later(advance, qi.fact ? 2800 : (zoomed ? 1700 : 1100));
+  // Easy moves on faster after a right answer (2026-11-30, Max: "faster pacing on Easy")
+  var easy = LEVELS[st.level].id==='easy';
+  later(advance, qi.fact ? 2800 : (zoomed ? (easy ? 1150 : 1700) : (easy ? 700 : 1100)));
 }
 
 function nearby(name){
@@ -3536,6 +3541,7 @@ function wrong(label, el){
   }
   shake(el);
   if(st.tries>=lvl.tries){ reveal(label); return; }
+  fx('miss');
   var left = lvl.tries - st.tries;
   toast('That\u2019s '+label+'. '+left+(left===1?' try':' tries')+' left.');
   if(!lvl.hints) return;
@@ -3584,7 +3590,7 @@ function reveal(clicked, timedOut){
   stopTimer();
   st.locked = true; st.revealed = true; st.tries = LEVELS[st.level].tries; setPips();
   st.log.push({q:q, pts:0});
-  recordResult(q, 0);
+  recordResult(q, 0); fx('lose');
   lift(targetPaths()).classed('reveal', true);
   st.saved = d3.zoomTransform(svg.node());
   moveTo(((it.answers && it.answers.length>3) || ((pack.id==='ww2' || pack.id==='coldwar') && SCATTERED[q.name])) ? d3.zoomIdentity : viewForFeature(it.answers ? it.answers[0] : q.name));
@@ -3880,18 +3886,22 @@ $('installBtn').addEventListener('click', function(){
 });
 
 /* ---------- Settings ---------- */
-var CFG = {auto:false, delay:5, night:'auto'};
+var CFG = {auto:false, delay:5, night:'auto', sound:true, vibrate:true};
 try{
   var savedCfg = JSON.parse(localStorage.getItem('pinpoint:cfg') || '{}');
   if(typeof savedCfg.auto==='boolean') CFG.auto = savedCfg.auto;
   if([3,5,8].indexOf(savedCfg.delay)>=0) CFG.delay = savedCfg.delay;
   if(['auto','all','off'].indexOf(savedCfg.night)>=0) CFG.night = savedCfg.night;
+  if(typeof savedCfg.sound==='boolean') CFG.sound = savedCfg.sound;
+  if(typeof savedCfg.vibrate==='boolean') CFG.vibrate = savedCfg.vibrate;
 }catch(e){}
 function saveCfg(){ try{ localStorage.setItem('pinpoint:cfg', JSON.stringify(CFG)); }catch(e){} }
 function settingsOpen(){ return !$('settingsPanel').hidden; }
 function refreshSettings(){
   refreshInstall();
   $('optAuto').checked = CFG.auto;
+  $('optSound').checked = CFG.sound; $('optVibrate').checked = CFG.vibrate;
+  $('optVibrateRow').hidden = !navigator.vibrate;
   $('optDelayBox').disabled = !CFG.auto;
   document.querySelectorAll('#optDelay .optBtn').forEach(function(b){ b.classList.toggle('on', +b.getAttribute('data-v')===CFG.delay); });
   document.querySelectorAll('#optNight .optBtn').forEach(function(b){ var on = b.getAttribute('data-v')===CFG.night; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
@@ -3905,6 +3915,8 @@ $('settingsBtn').addEventListener('click', openSettings);
 $('settingsBtn2').addEventListener('click', openSettings);
 $('stDone').addEventListener('click', closeSettings);
 $('optAuto').addEventListener('change', function(){ CFG.auto = this.checked; saveCfg(); refreshSettings(); });
+$('optSound').addEventListener('change', function(){ CFG.sound = this.checked; saveCfg(); if(CFG.sound) fx('good', 3); });
+$('optVibrate').addEventListener('change', function(){ CFG.vibrate = this.checked; saveCfg(); if(CFG.vibrate) fx('miss'); });
 $('optDelay').addEventListener('click', function(e){
   var b = e.target.closest ? e.target.closest('.optBtn') : null;
   if(!b) return;
@@ -3933,6 +3945,33 @@ function autoNext(){
   })();
 }
 
+/* Sound and vibration (2026-11-30, Max): made with Web Audio (no sound files) and navigator.vibrate. A rising two-note
+   chime for a right answer (one note when it took more than one try), a soft low thud for a wrong tap, a falling pair
+   when the answer is revealed. Quiet by default; Settings > Sound / Vibration turn them off (CFG.sound, CFG.vibrate).
+   Vibration works on Android; iPhone browsers do not offer it, so that switch is hidden there. */
+var audioCtx = null;
+function tone(freq, start, dur, type, vol){
+  var c = audioCtx, o = c.createOscillator(), gn = c.createGain(), t = c.currentTime + start;
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+  gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(vol || 0.07, t+0.012); gn.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+  o.connect(gn); gn.connect(c.destination); o.start(t); o.stop(t+dur+0.02);
+}
+function fx(kind, pts){
+  if(CFG.sound){
+    try{
+      if(!audioCtx){ var AC = window.AudioContext || window.webkitAudioContext; if(AC) audioCtx = new AC(); }
+      if(audioCtx){
+        if(audioCtx.state==='suspended') audioCtx.resume();
+        if(kind==='good'){ tone(659, 0, 0.16, 'sine', 0.07); if(pts>=3) tone(988, 0.09, 0.22, 'sine', 0.06); }
+        else if(kind==='miss') tone(170, 0, 0.14, 'triangle', 0.08);
+        else if(kind==='lose'){ tone(392, 0, 0.16, 'sine', 0.05); tone(294, 0.13, 0.26, 'sine', 0.05); }
+      }
+    }catch(e){}
+  }
+  if(CFG.vibrate && navigator.vibrate){
+    try{ navigator.vibrate(kind==='good' ? 18 : kind==='miss' ? [28, 50, 28] : [45]); }catch(e){}
+  }
+}
 /* ---------- Badges (2026-11-24, Max chose the full set) ----------
    29 badges worked out from what the game already saves (daily record, mastery, best scores) plus pinpoint:stats
    {games, trivia, explored:{period:1}} kept from now on. Earned ones are remembered in pinpoint:badges {id: date}, so a

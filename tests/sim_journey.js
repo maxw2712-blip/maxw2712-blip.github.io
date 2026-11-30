@@ -13,7 +13,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await sleep(200);
   w.localStorage.setItem('pinpoint:seen','1');
   const TR=JSON.parse(fs.readFileSync('../src/data/TRIVIA.json','utf8'));
-  const order=['Bronze','Classical','Ancient','Early medieval','Medieval','Age of Discovery','Congress of Vienna','World War I','World War II','Cold War','Modern'];
+  // full names with the opening bracket, so 'World War I (' does not also match 'World War II ('
+  const order=['Bronze Age (','Classical (','Ancient (','Early medieval (','Medieval (','Age of Discovery (','Congress of Vienna (','World War I (','World War II (','Cold War (','Modern'];
   click($('dailyBtn')); await sleep(30);
   const seen=[]; let triviaScored=false;
   for(let i=0;i<10;i++){
